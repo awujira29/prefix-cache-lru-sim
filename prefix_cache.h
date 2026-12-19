@@ -114,6 +114,7 @@ typedef struct {
 /* Cache lifecycle */
 int    cache_init(prefix_cache_t *c, size_t capacity, oversize_policy_t oversize);
 void   cache_free(prefix_cache_t *c);
+void   cache_print_stats(const prefix_cache_t *c, FILE *out);
 
 /* Serve one request: match, pin + touch, make room, insert, unpin. */
 request_result_t cache_serve(prefix_cache_t *c, const request_t *req);

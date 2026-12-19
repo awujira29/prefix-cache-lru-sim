@@ -53,6 +53,23 @@ void  cache_free(prefix_cache_t *c){
 }
 
 
+void cache_print_stats(const prefix_cache_t *c, FILE *out){
+    const cache_stats_t *s = &c->stats;
+    fprintf(out, "capacity:             %zu blocks (%zu in use)\n", c->capacity, c->lru.size);
+    fprintf(out, "oversize policy:      %s\n",
+            c->oversize == OVERSIZE_SKIP_INSERT ? "skip" : "partial");
+    fprintf(out, "requests:             %llu\n", (unsigned long long)s->n_requests);
+    fprintf(out, "block hit ratio:      %.4f  (%llu / %llu)\n",
+            s->n_blocks ? (double)s->n_hit_blocks / (double)s->n_blocks : 0.0,
+            (unsigned long long)s->n_hit_blocks, (unsigned long long)s->n_blocks);
+    fprintf(out, "compute saving ratio: %.4f  (%.0f / %.0f)\n",
+            s->cost_total > 0 ? s->cost_saved / s->cost_total : 0.0,
+            s->cost_saved, s->cost_total);
+    fprintf(out, "evictions:            %llu\n", (unsigned long long)s->n_evictions);
+    fprintf(out, "oversize requests:    %llu\n", (unsigned long long)s->n_oversize);
+}
+
+
 static void evict(prefix_cache_t *c, node_t *v){
     lru_remove(&c->lru, v);
     ht_remove(&c->table, v);
