@@ -1,0 +1,5 @@
+prefixsim
+prefixsim-debug
+*.o
+*.dSYM/
+.DS_Store
