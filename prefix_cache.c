@@ -11,6 +11,15 @@ static size_t next_pow2(size_t x) {
     return p;
 }
 
+static size_t bucket_of(const hash_table_t *t, uint64_t h){
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    h *= 0xc4ceb9fe1a85ec53ULL;
+    h ^= h >> 33;
+    return (size_t)h & (t->n_buckets - 1);
+}
+
 int cache_init(prefix_cache_t *c, size_t capacity, oversize_policy_t oversize){
     c -> capacity = capacity;
     c -> oversize = oversize;
@@ -153,7 +162,7 @@ void ht_free(hash_table_t *t) {
 }
 
 node_t *ht_lookup(const hash_table_t *t, uint64_t hash) {
-    size_t idx = hash & (t->n_buckets - 1);
+    size_t idx = bucket_of(t, hash);
 
     for (node_t *n = t->buckets[idx]; n != NULL; n = n->ht_next) {
         if (n->hash == hash)
@@ -163,7 +172,7 @@ node_t *ht_lookup(const hash_table_t *t, uint64_t hash) {
 }
 
 void ht_insert(hash_table_t *t, node_t *n) {
-    size_t idx = n->hash & (t->n_buckets - 1);
+    size_t idx = bucket_of(t, n->hash);
 
     n->ht_next = t->buckets[idx];  
     t->buckets[idx] = n;            
@@ -171,7 +180,7 @@ void ht_insert(hash_table_t *t, node_t *n) {
 }
 
 void ht_remove(hash_table_t *t, node_t *n) {
-    size_t idx = n->hash & (t->n_buckets - 1);
+    size_t idx = bucket_of(t, n->hash);
 
     node_t *prev = NULL;
     node_t *cur  = t->buckets[idx];
