@@ -93,6 +93,8 @@ typedef struct {
     uint64_t *hashes;           /* hashes[0] = first block of the chain     */
     size_t    n_blocks;
     size_t    cap;              /* allocated length of hashes (for reuse)   */
+    char     *line;
+    size_t    line_cap;
 } request_t;
 
 /* Result of serving one request (handy for printing and testing) */
@@ -134,6 +136,7 @@ static inline double block_cost(size_t position) { return (double)position; }
 /* Trace reading */
 int    request_init(request_t *r);
 void   request_free(request_t *r);
+int    request_push(request_t *r, uint64_t hash);
 /* Reads the next line; returns 1 on success, 0 at end of file, -1 on error. */
 int    request_read(request_t *r, FILE *fp);
 

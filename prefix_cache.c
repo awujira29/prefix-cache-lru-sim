@@ -247,11 +247,16 @@ int request_init(request_t *r) {
     r->cap       = REQUEST_INITIAL_CAP;
     r->n_blocks  = 0;
     r->timestamp = 0.0;
+    r->line      = NULL;
+    r->line_cap  = 0;
     return 0;
 }
 
 void request_free(request_t *r) {
     free(r->hashes);
+    free(r->line);
+    r->line      = NULL;
+    r->line_cap  = 0;
     r->hashes    = NULL;
     r->cap       = 0;
     r->n_blocks  = 0;
@@ -272,27 +277,28 @@ static int request_grow(request_t *r) {
     return 0;
 }
 
+int request_push(request_t *r, uint64_t hash){
+    if (request_grow(r) != 0)
+        return -1;
+    r->hashes[r->n_blocks++] = hash;
+    return 0;
+}
+
 
 int request_read(request_t *r, FILE *fp) {
-    char * line = NULL;
-    size_t len = 0;
-    
     for(;;) {
-        if(getline(&line, &len, fp) == -1){
-            free(line);
+        if(getline(&r->line, &r->line_cap, fp) == -1)
             return ferror(fp) ? -1:0;
-        }
 
-        char *p = line, *end;
+        char *p = r->line, *end;
         r->timestamp = strtod(p, &end);
-    
-     if (end == p) {
+
+        if (end == p) {
             /* no number at all: skip blank lines, reject anything else */
             while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
                 p++;
             if (*p == '\0')
                 continue;                       /* blank line: read the next one */
-            free(line);
             return -1;                          /* malformed line */
         }
         p = end;
@@ -303,15 +309,11 @@ int request_read(request_t *r, FILE *fp) {
             uint64_t h = strtoull(p, &end, 10);
             if (end == p)
                 break;
-            if (request_grow(r) != 0) {
-                free(line);
+            if (request_push(r, h) != 0)
                 return -1;
-            }
-            r->hashes[r->n_blocks++] = h;
             p = end;
         }
 
-        free(line);
         return 1;
     }
 }
