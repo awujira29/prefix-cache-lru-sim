@@ -99,6 +99,8 @@ typedef struct {
 typedef struct {
     size_t n_blocks;
     size_t n_hits;              /* length of the contiguous hit run         */
+    size_t n_inserted;
+    size_t n_evicted;
     double cost_total;
     double cost_saved;
 } request_result_t;

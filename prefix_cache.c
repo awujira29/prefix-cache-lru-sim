@@ -44,6 +44,16 @@ void  cache_free(prefix_cache_t *c){
 }
 
 
+static void evict(prefix_cache_t *c, node_t *v){
+    lru_remove(&c->lru, v);
+    ht_remove(&c->table, v);
+    if (v->parent != NULL)
+        v->parent->n_children--;
+    free(v);
+    c->stats.n_evictions++;
+}
+
+
 request_result_t cache_serve(prefix_cache_t *c, const request_t *req){
     request_result_t r = {0};
     r.n_blocks = req->n_blocks;
@@ -57,25 +67,32 @@ request_result_t cache_serve(prefix_cache_t *c, const request_t *req){
         last = n;
         hits++;
     }
-    for (node_t *n = last; n != NULL; n = n->parent)
+    size_t n_pinned = 0;
+    for (node_t *n = last; n != NULL; n = n->parent) {
+        n->pinned = 1;
         lru_move_to_front(&c->lru, n);
+        n_pinned++;
+    }
 
     size_t new_blocks = req->n_blocks - hits;
+    size_t room = c->capacity - n_pinned;
 
-    if (req->n_blocks <= c->capacity) {
-        while (c->lru.size + new_blocks > c->capacity) {
-            node_t *v = c->lru.tail; 
-            lru_remove(&c->lru, v);
-            ht_remove(&c->table, v);
-            if (v->parent != NULL)
-                v->parent->n_children--;
-            free(v);
-            c->stats.n_evictions++;
-        }
+    if (new_blocks > room) {
+        c->stats.n_oversize++;
+        new_blocks = c->oversize == OVERSIZE_INSERT_PARTIAL ? room : 0;
+    }
 
-            /* Phase 4: insert the new blocks */
+    while (c->lru.size + new_blocks > c->capacity) {
+        node_t *v = c->lru.tail;
+        if (v->pinned)
+            break;
+        evict(c, v);
+        r.n_evicted++;
+    }
+
+    /* Phase 4: insert the new blocks */
     node_t *parent = last;                      /* first new block hangs off the deepest match */
-    for (size_t i = hits; i < req->n_blocks; i++) {
+    for (size_t i = hits; i < hits + new_blocks; i++) {
         node_t *n = calloc(1, sizeof(node_t));  /* zeroed: pointers NULL, counts 0 */
         if (n == NULL)
             break;                              /* out of memory: stop inserting */
@@ -87,15 +104,15 @@ request_result_t cache_serve(prefix_cache_t *c, const request_t *req){
 
         ht_insert(&c->table, n);
         lru_push_front(&c->lru, n);
+        r.n_inserted++;
 
         parent = n;                             /* next block hangs off this one */
     }
 
     /* touch the whole chain deepest first, so the root ends at the head */
-    for (node_t *n = parent; n != NULL; n = n->parent)
+    for (node_t *n = parent; n != NULL; n = n->parent) {
         lru_move_to_front(&c->lru, n);
-    }else {
-        c->stats.n_oversize++;
+        n->pinned = 0;
     }
 
     for (size_t i = 0; i < req->n_blocks; i++) {
