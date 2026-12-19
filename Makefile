@@ -1,7 +1,7 @@
 CC      = cc
 CFLAGS  = -std=c11 -O2 -g -Wall -Wextra
-SRCS    = main.c prefix_cache.c
-HDRS    = prefix_cache.h
+SRCS    = main.c prefix_cache.c shell.c
+HDRS    = prefix_cache.h shell.h
 
 prefixsim: $(SRCS) $(HDRS)
 	$(CC) $(CFLAGS) -o $@ $(SRCS)

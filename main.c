@@ -2,26 +2,33 @@
  * main.c - run a trace through the prefix-cache simulator
  *
  * Usage:  ./prefixsim <trace_file> <capacity_in_blocks> [-v] [-p]
+ *         ./prefixsim [-i] [-p] [trace_file [capacity_in_blocks]]
  *   -v   print the result of every request
  *   -p   cache as much of an oversize request as fits
+ *   -i   interactive shell (the default with no arguments)
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "prefix_cache.h"
+#include "shell.h"
+
+#define DEFAULT_CAPACITY 16
 
 static void usage(const char *prog) {
     fprintf(stderr,
             "usage: %s <trace_file> <capacity_in_blocks> [-v] [-p]\n"
+            "       %s [-i] [-p] [trace_file [capacity_in_blocks]]\n"
             "  -v   print the result of every request\n"
-            "  -p   cache as much of an oversize request as fits (default: none of it)\n",
-            prog);
+            "  -p   cache as much of an oversize request as fits (default: none of it)\n"
+            "  -i   interactive shell (the default with no arguments)\n",
+            prog, prog);
 }
 
 int main(int argc, char **argv) {
     const char *args[2];
     int n_args = 0;
-    int verbose = 0;
+    int verbose = 0, interactive = 0;
     oversize_policy_t policy = OVERSIZE_SKIP_INSERT;
 
     for (int i = 1; i < argc; i++) {
@@ -29,6 +36,8 @@ int main(int argc, char **argv) {
             verbose = 1;
         else if (strcmp(argv[i], "-p") == 0)
             policy = OVERSIZE_INSERT_PARTIAL;
+        else if (strcmp(argv[i], "-i") == 0)
+            interactive = 1;
         else if (strcmp(argv[i], "-h") == 0) {
             usage(argv[0]);
             return 0;
@@ -39,15 +48,17 @@ int main(int argc, char **argv) {
             args[n_args++] = argv[i];
     }
 
-    if (n_args != 2) {
-        usage(argv[0]);
+    size_t cap = DEFAULT_CAPACITY;
+    if (n_args == 2 && parse_size(args[1], &cap) != 0) {
+        fprintf(stderr, "capacity must be a positive integer, got '%s'\n", args[1]);
         return 1;
     }
 
-    char *end;
-    unsigned long long cap = strtoull(args[1], &end, 10);
-    if (args[1][0] < '0' || args[1][0] > '9' || *end != '\0' || cap == 0) {
-        fprintf(stderr, "capacity must be a positive integer, got '%s'\n", args[1]);
+    if (interactive || n_args == 0)
+        return shell_run(n_args > 0 ? args[0] : NULL, cap, policy);
+
+    if (n_args != 2) {
+        usage(argv[0]);
         return 1;
     }
 
@@ -59,7 +70,7 @@ int main(int argc, char **argv) {
     }
 
     prefix_cache_t cache;
-    if (cache_init(&cache, (size_t)cap, policy) != 0) {
+    if (cache_init(&cache, cap, policy) != 0) {
         fprintf(stderr, "cache_init failed\n");
         fclose(fp);
         return 1;
